@@ -1,0 +1,386 @@
+
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>השוואת שחקנים – גרף רדאר</title>
+  <!-- Chart.js לגרף -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script src="Script.js"></script>
+  <link rel="stylesheet" href="Style.css">
+
+</body>
+</html>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; margin: 24px; }
+    h1 { margin: 0 0 8px; }
+    h2 { margin: 24px 0 8px; }
+    .row { display: flex; gap: 16px; align-items: end; flex-wrap: wrap; }
+    label { display: block; margin-bottom: 6px; font-weight: 600; }
+    select, button, input[type="text"] { padding: 8px 10px; font-size: 14px; }
+    .muted { color: #666; }
+    .actions { display: flex; gap: 8px; margin-top: 8px; }
+    #metricsBox { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; margin-top: 8px; }
+    .metric-item { display: flex; align-items: center; gap: 8px; border: 1px solid #ddd; padding: 6px 8px; border-radius: 8px; }
+    .toolbar { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+    .field { min-width: 220px; }
+    .combo { display: grid; gap: 6px; }
+    canvas { max-width: 100%; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>השוואת שחקנים 2024/2025</h1>
+  </header>
+
+  <main>
+</div>
+    <section aria-labelledby="players-title">
+      <!-- פילטרים גלובליים -->
+<div class="row" id="filtersRow">
+  <div class="field">
+    <label for="positionFilter">Position</label>
+    <select id="positionFilter">
+      <option value="">הצג הכל</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="leagueFilter">League</label>
+    <select id="leagueFilter">
+      <option value="">הצג הכל</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="squadFilter">Team</label>
+    <select id="squadFilter">
+      <option value="">הצג הכל</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="nationFilter">Nation</label>
+    <select id="nationFilter">
+      <option value="">הצג הכל</option>
+    </select>
+  </div>
+</div>
+      <h2 id="players-title">בחירת שחקנים</h2>
+
+      <div class="row">
+        <div class="field">
+          <label for="player1Input">שחקן 1</label>
+          <div class="combo">
+            <!-- חיפוש עם הצעות -->
+            <input id="player1Input" type="text" list="playersList1" placeholder="הקלד שם" autocomplete="off">
+            <datalist id="playersList1"></datalist>
+            <!-- ה-select המקורי (נשאר לצורך יציבות/ניווט) -->
+            <select id="player1" required>
+              <option value="" selected disabled>טוען...</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="player2Input">שחקן 2</label>
+          <div class="combo">
+            <input id="player2Input" type="text" list="playersList2" placeholder="הקלד שם " autocomplete="off">
+            <datalist id="playersList2"></datalist>
+            <select id="player2" required>
+              <option value="" selected disabled>טוען...</option>
+            </select>
+          </div>
+        </div>
+
+ <!-- ... איפה שנמצאים כפתורי "החלף" ו"השוואה" ... -->
+<div class="actions-row" dir="rtl">
+  <button id="swapBtn" class="icon-btn">החלף</button>
+  <button id="compareBtn" class="icon-btn">השוואה</button>
+</div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- בחירת מדדים -->
+    <section aria-labelledby="metrics-title">
+      <h2 id="metrics-title">מדדים להשוואה</h2>
+      <p class="muted">בחר את המדדים הרצויים.</p>
+
+      <div class="toolbar">
+        <button id="selectAllBtn" type="button">בחר הכל</button>
+        <button id="clearAllBtn" type="button">נקה מדדים</button>
+      </div>
+
+      <div id="metricsBox"></div>
+    </section>
+
+    <!-- אזור הגרף -->
+    <section aria-labelledby="chart-title">
+      <h2 id="chart-title">הצגת הגרף</h2>
+      <canvas id="radarCanvas" height="420">הדפדפן שלך לא תומך ב-canvas.</canvas>
+      <noscript>כדי לצייר את הגרף יש להפעיל JavaScript בדפדפן.</noscript>
+    </section>
+  </main>
+
+  <script>
+    // אם הדף לא רץ על הפורט של Flask, נפנה במפורש ל-5000
+    const API_BASE = (window.location.port === "5000" || window.location.port === "")
+      ? ""
+      : "http://127.0.0.1:5000";
+
+    let chartRef = null;
+    let playersCache = [];
+
+    const $ = (sel) => document.querySelector(sel);
+    const player1Sel   = $("#player1");
+    const player2Sel   = $("#player2");
+    const player1Input = $("#player1Input");
+    const player2Input = $("#player2Input");
+    const compareBtn   = $("#compareBtn");
+    const swapBtn      = $("#swapBtn");
+    const metricsBox   = $("#metricsBox");
+    const selectAllBtn = $("#selectAllBtn");
+    const clearAllBtn  = $("#clearAllBtn");
+    const canvas       = $("#radarCanvas");
+    const dl1          = document.getElementById("playersList1");
+    const dl2          = document.getElementById("playersList2");
+
+    async function fetchJSON(url) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    // --- Players ---
+    function buildPlayerOptions(names) {
+      const frag = document.createDocumentFragment();
+      const first = document.createElement("option");
+      first.value = "";
+      first.textContent = "בחר...";
+      first.disabled = true;
+      first.selected = true;
+      frag.appendChild(first);
+
+      names.forEach(n => {
+        const opt = document.createElement("option");
+        opt.value = n;
+        opt.textContent = n;
+        frag.appendChild(opt);
+      });
+      return frag;
+    }
+
+    function buildPlayerDatalist(datalistEl, names) {
+      datalistEl.innerHTML = "";
+      names.forEach(n => {
+        const opt = document.createElement("option");
+        opt.value = n;
+        datalistEl.appendChild(opt);
+      });
+    }
+
+    // התאמת טקסט לבחירה: תחילה prefix, אחרת contains (לא רגיש רישיות)
+    function bestMatch(query, names) {
+      const q = query.trim().toLowerCase();
+      if (!q) return null;
+      const starts = names.find(n => n.toLowerCase().startsWith(q));
+      if (starts) return starts;
+      return names.find(n => n.toLowerCase().includes(q)) || null;
+    }
+
+    function syncInputToSelect(inputEl, selectEl) {
+      const match = bestMatch(inputEl.value, playersCache);
+      if (match) {
+        selectEl.value = match;
+      } else {
+        // אם אין התאמה – ננקה את ה-select כדי שלא יטעה
+        selectEl.value = "";
+      }
+    }
+
+    function syncSelectToInput(selectEl, inputEl) {
+      inputEl.value = selectEl.value || "";
+    }
+
+    async function loadPlayers() {
+      const data = await fetchJSON(`${API_BASE}/players`);
+      playersCache = Array.isArray(data.players) ? data.players : [];
+
+      // select
+      player1Sel.innerHTML = "";
+      player1Sel.appendChild(buildPlayerOptions(playersCache));
+      player2Sel.innerHTML = "";
+      player2Sel.appendChild(buildPlayerOptions(playersCache));
+
+      // datalist
+      buildPlayerDatalist(dl1, playersCache);
+      buildPlayerDatalist(dl2, playersCache);
+
+      // סנכרון דו-כיווני
+      player1Input.addEventListener("input", () => syncInputToSelect(player1Input, player1Sel));
+      player2Input.addEventListener("input", () => syncInputToSelect(player2Input, player2Sel));
+      player1Sel.addEventListener("change", () => syncSelectToInput(player1Sel, player1Input));
+      player2Sel.addEventListener("change", () => syncSelectToInput(player2Sel, player2Input));
+    }
+
+    // --- Metrics ---
+    function buildMetricCheckboxes(metrics) {
+      metricsBox.innerHTML = "";
+      metrics.forEach(m => {
+        const wrap = document.createElement("label");
+        wrap.className = "metric-item";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.value = m;
+        cb.checked = true; // ברירת מחדל: הכל מסומן
+        const span = document.createElement("span");
+        span.textContent = m;
+        wrap.appendChild(cb);
+        wrap.appendChild(span);
+        metricsBox.appendChild(wrap);
+      });
+    }
+
+    function getSelectedMetrics() {
+      return Array.from(metricsBox.querySelectorAll("input[type=checkbox]:checked")).map(el => el.value);
+    }
+
+    async function loadMetrics() {
+      const data = await fetchJSON(`${API_BASE}/metrics`);
+      const metrics = Array.isArray(data.metrics) ? data.metrics : [];
+      buildMetricCheckboxes(metrics);
+    }
+
+    // --- Radar chart ---
+    function destroyChart() { if (chartRef) { chartRef.destroy(); chartRef = null; } }
+
+    function drawRadar(labels, datasets) {
+      destroyChart();
+      const ctx = canvas.getContext("2d");
+      chartRef = new Chart(ctx, {
+        type: "radar",
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { position: "top" },
+            tooltip: {
+              callbacks: {
+                label: function(context) {
+                  const dsLabel = context.dataset.label || "";
+                  const value = context.formattedValue; // normalized 0–100
+                  const raw = context.dataset._rawMap?.[context.label];
+                  if (raw == null || Number.isNaN(raw)) return `${dsLabel}: ${value}`;
+                  return `${dsLabel}: ${value} (Raw: ${Number(raw).toLocaleString()})`;
+                }
+              }
+            }
+          },
+          elements: { line: { borderWidth: 2 } },
+          scales: {
+            r: {
+              beginAtZero: true,
+              suggestedMax: 100,
+              ticks: { stepSize: 10 }
+            }
+          }
+        }
+      });
+    }
+
+    function datasetFromPlayer(apiDataset, chosenMetrics) {
+      const norm = apiDataset.normalized;
+      const raw = apiDataset.raw;
+      const data = chosenMetrics.map(m => (norm[m] == null ? 0 : norm[m]));
+      const rawMap = {};
+      chosenMetrics.forEach(m => rawMap[m] = raw[m]);
+      return { data, _rawMap: rawMap };
+    }
+
+    function randomOpacity() { return 0.25 + Math.random() * 0.25; }
+
+    async function compare() {
+      const p1 = player1Sel.value;
+      const p2 = player2Sel.value;
+      if (!p1 || !p2) { alert("בחר שני שחקנים."); return; }
+      if (p1 === p2) { alert("יש לבחור שני שחקנים שונים."); return; }
+
+      const chosenMetrics = getSelectedMetrics();
+      if (!chosenMetrics.length) { alert("בחר לפחות מדד אחד."); return; }
+
+      const btnText = compareBtn.textContent;
+      compareBtn.disabled = true;
+      compareBtn.textContent = "טוען...";
+
+      try {
+        const stats = await fetchJSON(`${API_BASE}/stats?players=${encodeURIComponent(p1)},${encodeURIComponent(p2)}`);
+        const ds1 = datasetFromPlayer(stats.datasets[0], chosenMetrics);
+        const ds2 = datasetFromPlayer(stats.datasets[1], chosenMetrics);
+
+        const datasets = [
+          {
+            label: stats.datasets[0].label,
+            data: ds1.data,
+            fill: true,
+            backgroundColor: `rgba(54, 162, 235, ${randomOpacity()})`,
+            borderColor: "rgba(54, 162, 235, 1)",
+            pointBackgroundColor: "rgba(54, 162, 235, 1)",
+            _rawMap: ds1._rawMap
+          },
+          {
+            label: stats.datasets[1].label,
+            data: ds2.data,
+            fill: true,
+            backgroundColor: `rgba(255, 99, 132, ${randomOpacity()})`,
+            borderColor: "rgba(255, 99, 132, 1)",
+            pointBackgroundColor: "rgba(255, 99, 132, 1)",
+            _rawMap: ds2._rawMap
+          }
+        ];
+
+        drawRadar(chosenMetrics, datasets);
+      } catch (err) {
+        console.error(err);
+        alert("שגיאה בטעינת נתונים. ודא שהשרת רץ ושמות השחקנים קיימים.");
+      } finally {
+        compareBtn.disabled = false;
+        compareBtn.textContent = btnText;
+      }
+    }
+
+    function swap() {
+      // החלפה של select וגם של input
+      const aSel = player1Sel.value;
+      const bSel = player2Sel.value;
+      player1Sel.value = bSel;
+      player2Sel.value = aSel;
+
+      const aInp = player1Input.value;
+      const bInp = player2Input.value;
+      player1Input.value = bInp;
+      player2Input.value = aInp;
+    }
+
+    // בחירה/ניקוי כל המדדים
+    function setAllMetrics(checked) {
+      metricsBox.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = checked);
+    }
+
+    // Init
+    async function init() {
+      try {
+        await Promise.all([loadPlayers(), loadMetrics()]);
+      } catch (e) {
+        console.error(e);
+        alert("נכשלה הטעינה הראשונית. בדוק את השרת/CSV.");
+      }
+    }
+
+    compareBtn.addEventListener("click", compare);
+    swapBtn.addEventListener("click", swap);
+    selectAllBtn.addEventListener("click", () => setAllMetrics(true));
+    clearAllBtn.addEventListener("click", () => setAllMetrics(false));
+    document.addEventListener("DOMContentLoaded", init);
+  </script>
+</body>
+</html>

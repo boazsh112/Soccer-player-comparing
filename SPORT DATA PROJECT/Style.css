@@ -1,0 +1,68 @@
+/* ===== פריסת קטגוריות בתוך #metricsBox ===== */
+#metricsBox.metric-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* --- Collapsible categories --- */
+.metric-cat h3 { 
+  cursor: pointer; 
+  user-select: none; 
+}
+.metric-cat h3::after { 
+  content: " ▾"; 
+  font-weight: 700; 
+}
+.metric-cat.collapsed h3::after { 
+  content: " ▸"; 
+}
+.metric-cat.collapsed .grid { 
+  display: none; 
+}
+
+.metric-cat {
+  flex: 1 1 300px;
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 12px;
+  background: var(--chip, #f3f4f6);
+  padding: 10px 12px;
+  /* הורדתי min-height */
+  min-height: auto; 
+  width: auto;          /* יתכווץ לפי התוכן */
+}
+
+.metric-cat h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent, #2563eb);
+}
+
+.metric-cat .grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* הגדרות עיצוב לגרף רדאר */
+#myRadarChart {
+  width: 350px;      /* הרוחב של הגרף */
+  height: 350px;     /* הגובה של הגרף */
+  max-width: 100%;   /* כדי שלא יחרוג ממסכים קטנים */
+  max-height: 100%;
+}
+
+/* אם יש לך div עוטף */
+.chart-container {
+  width: 350px;
+  height: 350px;
+  margin: 0 auto; /* מרכז באמצע */
+}
